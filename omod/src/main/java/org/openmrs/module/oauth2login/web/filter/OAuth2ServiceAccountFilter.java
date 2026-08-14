@@ -1,9 +1,9 @@
-/**
+/*
  * This Source Code Form is subject to the terms of the Mozilla Public License,
  * v. 2.0. If a copy of the MPL was not distributed with this file, You can
  * obtain one at http://mozilla.org/MPL/2.0/. OpenMRS is also distributed under
  * the terms of the Healthcare Disclaimer located at http://openmrs.org/license.
- * <p>
+ *
  * Copyright (C) OpenMRS Inc. OpenMRS is a registered trademark and the OpenMRS
  * graphic logo is a trademark of OpenMRS Inc.
  */
@@ -63,22 +63,26 @@ public class OAuth2ServiceAccountFilter implements Filter {
 	}
 	
 	/**
-	 * @see javax.servlet.Filter#doFilter(javax.servlet.ServletRequest,
-	 *      javax.servlet.ServletResponse, javax.servlet.FilterChain)
+	 * @see javax.servlet.Filter#doFilter(javax.servlet.ServletRequest, javax.servlet.ServletResponse,
+	 *      javax.servlet.FilterChain)
 	 */
 	@Override
-	public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException,
-	        ServletException {
+	public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+	        throws IOException, ServletException {
 		
 		if (request instanceof HttpServletRequest) {
 			//TODO should we limit this authentication mechanism to webservice calls only?
 			HttpServletRequest httpRequest = (HttpServletRequest) request;
 			String headerValue = httpRequest.getHeader(HEADER_NAME_AUTH);
 			String token;
-			if (StringUtils.isNotBlank(headerValue)) {
-				token = headerValue.substring(SCHEME_BEARER.length() + 1);
+			if (StringUtils.startsWithIgnoreCase(headerValue, SCHEME_BEARER + " ")) {
+				token = StringUtils.trimToNull(headerValue.substring(SCHEME_BEARER.length() + 1));
+			} else if (StringUtils.isNotBlank(headerValue)) {
+				// A Basic header belongs to the legacy authentication scheme. Never
+				// reinterpret or truncate it as an OAuth access token.
+				token = null;
 			} else {
-				token = httpRequest.getHeader(HEADER_NAME_X_JWT_ASSERT);
+				token = StringUtils.trimToNull(httpRequest.getHeader(HEADER_NAME_X_JWT_ASSERT));
 			}
 			
 			if (StringUtils.isNotBlank(token)) {

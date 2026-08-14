@@ -15,6 +15,7 @@ import org.openmrs.Provider;
 import org.openmrs.User;
 import org.openmrs.api.context.Context;
 import org.openmrs.util.PrivilegeConstants;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 public class ProviderAttributeUserInfoTest extends OAuth2IntegrationTest {
 	
@@ -67,7 +68,7 @@ public class ProviderAttributeUserInfoTest extends OAuth2IntegrationTest {
 		}
 		
 		// replay
-		controller.login();
+		controller.login(new MockHttpServletRequest());
 		
 		// verif
 		User user = Context.getAuthenticatedUser();

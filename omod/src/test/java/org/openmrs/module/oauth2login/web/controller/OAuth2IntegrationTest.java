@@ -46,6 +46,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.oauth2.client.OAuth2RestOperations;
 import org.springframework.security.oauth2.common.DefaultOAuth2AccessToken;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 public abstract class OAuth2IntegrationTest extends BaseModuleContextSensitiveTest {
 	
@@ -164,7 +165,7 @@ public abstract class OAuth2IntegrationTest extends BaseModuleContextSensitiveTe
 		Assert.assertFalse(Context.isAuthenticated());
 		
 		// replay
-		controller.login();
+		controller.login(new MockHttpServletRequest());
 		
 		// verif
 		User user = Context.getAuthenticatedUser();

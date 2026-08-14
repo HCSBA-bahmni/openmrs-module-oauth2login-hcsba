@@ -15,17 +15,32 @@
 		<aware_of_module>org.openmrs.module.fhir2</aware_of_module>
 	</aware_of_modules>
 
+	<globalProperty>
+		<property>oauth2login.redirectUriAfterLogin</property>
+		<defaultValue>/bahmni/login</defaultValue>
+		<description>HCSBA landing page after Keycloak creates the shared OpenMRS session.</description>
+	</globalProperty>
+	<globalProperty>
+		<property>referenceapplication.locationUserPropertyName</property>
+		<defaultValue>location</defaultValue>
+		<description>Enables the OpenMRS 2.x two-step login contract required by oauth2login.</description>
+	</globalProperty>
+
     <filter>
         <filter-name>oauth2-service-account-filter</filter-name>
         <filter-class>org.openmrs.module.oauth2login.web.filter.OAuth2ServiceAccountFilter</filter-class>
     </filter>
+	<filter>
+		<filter-name>oauth2-backchannel-logout-filter</filter-name>
+		<filter-class>org.openmrs.module.oauth2login.web.filter.OAuth2BackChannelLogoutFilter</filter-class>
+	</filter>
 	<filter>
 		<filter-name>oauth2-request-filter</filter-name>
 		<filter-class>org.openmrs.module.oauth2login.web.filter.OAuth2LoginRequestFilter</filter-class>
 		<init-param>
 			<param-name>servletPaths</param-name>
 			<!-- Comma separated list of servlets that should not be filtered, eg. /foo,/bar,/baz -->
-			<param-value>/oauth2login,/oauth2logout</param-value>
+			<param-value>/oauth2login,/oauth2logout,/oauth2backchannellogout</param-value>
 		</init-param>
 		<init-param>
 			<param-name>requestURIs</param-name>
@@ -38,6 +53,10 @@
         <filter-name>oauth2-service-account-filter</filter-name>
         <url-pattern>/*</url-pattern>
     </filter-mapping>
+	<filter-mapping>
+		<filter-name>oauth2-backchannel-logout-filter</filter-name>
+		<url-pattern>/oauth2backchannellogout</url-pattern>
+	</filter-mapping>
 	<filter-mapping>
 		<filter-name>oauth2-request-filter</filter-name>
 		<url-pattern>/*</url-pattern>

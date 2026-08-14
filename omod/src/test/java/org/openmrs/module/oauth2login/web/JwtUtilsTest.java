@@ -16,6 +16,8 @@ import java.security.Key;
 import java.security.KeyPair;
 import java.security.PublicKey;
 import java.util.Date;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Properties;
 
 import org.apache.commons.io.FileUtils;
@@ -70,6 +72,7 @@ public class JwtUtilsTest {
 		Whitebox.setInternalState(JwtUtils.class, PublicKey.class, (Object) null);
 		Whitebox.setInternalState(JwtUtils.class, JsonWebKeySet.class, (Object) null);
 		Whitebox.setInternalState(JwtUtils.class, "keysInitialized", false);
+		Whitebox.setInternalState(JwtUtils.class, "remoteKeysLoadedAtMillis", 0L);
 	}
 	
 	@Test
@@ -98,7 +101,7 @@ public class JwtUtilsTest {
 	public void getPublicKey_shouldNotLookUpTheKeyFromTheIdentityProviderIfNoUrlIsSet() throws Exception {
 		Assert.assertNull(JwtUtils.getPublicKey(null, mockProps));
 		
-		PowerMockito.verifyStatic(never());
+		PowerMockito.verifyStatic(HttpUtils.class, never());
 		HttpUtils.getJsonWebKeys(anyString());
 	}
 	
@@ -175,7 +178,8 @@ public class JwtUtilsTest {
 		Whitebox.setInternalState(JwtUtils.class, "keysInitialized", true);
 		Whitebox.setInternalState(JwtUtils.class, PublicKey.class, Keys.keyPairFor(RS256).getPublic());
 		ee.expect(SignatureException.class);
-		ee.expectMessage("JWT signature does not match locally computed signature. JWT validity cannot be asserted and should not be trusted.");
+		ee.expectMessage(
+		    "JWT signature does not match locally computed signature. JWT validity cannot be asserted and should not be trusted.");
 		
 		JwtUtils.parseAndVerifyToken(jwtToken, null);
 	}
@@ -201,4 +205,99 @@ public class JwtUtilsTest {
 		JwtUtils.parseAndVerifyToken(jwtToken, null);
 	}
 	
+	@Test
+	public void parseAndVerifyToken_shouldValidateKeycloakIssuerAudienceAndTokenType() throws Exception {
+		KeyPair keyPair = Keys.keyPairFor(RS256);
+		Properties properties = strictProperties();
+		Date issuedAt = new Date();
+		String jwtToken = Jwts.builder().setSubject("service-account-openelis")
+		        .setIssuer("https://sso-dev.hcsba.local/realms/hcsba").claim("aud", Arrays.asList("account", "openmrs"))
+		        .claim("typ", "Bearer").setIssuedAt(issuedAt).setExpiration(DateUtils.addMinutes(issuedAt, 2))
+		        .signWith(keyPair.getPrivate(), RS256).compact();
+		Whitebox.setInternalState(JwtUtils.class, "keysInitialized", true);
+		Whitebox.setInternalState(JwtUtils.class, PublicKey.class, keyPair.getPublic());
+
+		Claims claims = JwtUtils.parseAndVerifyToken(jwtToken, properties);
+
+		assertEquals("service-account-openelis", claims.getSubject());
+	}
+
+	@Test
+	public void parseAndVerifyToken_shouldRejectATokenForAnotherAudience() throws Exception {
+		KeyPair keyPair = Keys.keyPairFor(RS256);
+		Properties properties = strictProperties();
+		Date issuedAt = new Date();
+		String jwtToken = Jwts.builder().setSubject("service-account-openelis")
+		        .setIssuer("https://sso-dev.hcsba.local/realms/hcsba").setAudience("another-api").claim("typ", "Bearer")
+		        .setIssuedAt(issuedAt).setExpiration(DateUtils.addMinutes(issuedAt, 2)).signWith(keyPair.getPrivate(), RS256)
+		        .compact();
+		Whitebox.setInternalState(JwtUtils.class, "keysInitialized", true);
+		Whitebox.setInternalState(JwtUtils.class, PublicKey.class, keyPair.getPublic());
+		ee.expect(APIException.class);
+		ee.expectMessage("JWT audience is not authorized for OpenMRS");
+
+		JwtUtils.parseAndVerifyToken(jwtToken, properties);
+	}
+
+	@Test
+	public void parseAndVerifyToken_shouldRequireExpirationInStrictMode() throws Exception {
+		KeyPair keyPair = Keys.keyPairFor(RS256);
+		Properties properties = strictProperties();
+		String jwtToken = Jwts.builder().setSubject("service-account-openelis")
+		        .setIssuer("https://sso-dev.hcsba.local/realms/hcsba").setAudience("openmrs").claim("typ", "Bearer")
+		        .signWith(keyPair.getPrivate(), RS256).compact();
+		Whitebox.setInternalState(JwtUtils.class, "keysInitialized", true);
+		Whitebox.setInternalState(JwtUtils.class, PublicKey.class, keyPair.getPublic());
+		ee.expect(APIException.class);
+		ee.expectMessage("JWT access token is missing the exp claim");
+
+		JwtUtils.parseAndVerifyToken(jwtToken, properties);
+	}
+
+	@Test
+	public void parseAndVerifyLogoutToken_shouldAcceptAKeycloakBackchannelToken() throws Exception {
+		KeyPair keyPair = Keys.keyPairFor(RS256);
+		Properties properties = strictProperties();
+		Date issuedAt = new Date();
+		String jwtToken = Jwts.builder().setHeaderParam("typ", "Logout").setId("logout-id").setSubject("user-id")
+		        .setIssuer("https://sso-dev.hcsba.local/realms/hcsba").setAudience("openmrs")
+		        .claim("sid", "client-session-id")
+		        .claim("events", Collections.singletonMap(JwtUtils.BACKCHANNEL_LOGOUT_EVENT, Collections.emptyMap()))
+		        .setIssuedAt(issuedAt).setExpiration(DateUtils.addMinutes(issuedAt, 2))
+		        .signWith(keyPair.getPrivate(), RS256).compact();
+		Whitebox.setInternalState(JwtUtils.class, "keysInitialized", true);
+		Whitebox.setInternalState(JwtUtils.class, PublicKey.class, keyPair.getPublic());
+
+		Claims claims = JwtUtils.parseAndVerifyLogoutToken(jwtToken, properties);
+
+		assertEquals("logout-id", claims.getId());
+		assertEquals("client-session-id", claims.get("sid"));
+	}
+
+	@Test
+	public void parseAndVerifyLogoutToken_shouldRejectNonce() throws Exception {
+		KeyPair keyPair = Keys.keyPairFor(RS256);
+		Properties properties = strictProperties();
+		Date issuedAt = new Date();
+		String jwtToken = Jwts.builder().setId("logout-id").setSubject("user-id")
+		        .setIssuer("https://sso-dev.hcsba.local/realms/hcsba").setAudience("openmrs")
+		        .claim("events", Collections.singletonMap(JwtUtils.BACKCHANNEL_LOGOUT_EVENT, Collections.emptyMap()))
+		        .claim("nonce", "forbidden").setIssuedAt(issuedAt).signWith(keyPair.getPrivate(), RS256).compact();
+		Whitebox.setInternalState(JwtUtils.class, "keysInitialized", true);
+		Whitebox.setInternalState(JwtUtils.class, PublicKey.class, keyPair.getPublic());
+		ee.expect(APIException.class);
+		ee.expectMessage("OIDC logout token must not contain a nonce");
+
+		JwtUtils.parseAndVerifyLogoutToken(jwtToken, properties);
+	}
+
+	private Properties strictProperties() {
+		Properties properties = new Properties();
+		properties.setProperty(JwtUtils.OAUTH_PROP_STRICT_VALIDATION, "true");
+		properties.setProperty(JwtUtils.OAUTH_PROP_EXPECTED_ISSUER, "https://sso-dev.hcsba.local/realms/hcsba");
+		properties.setProperty(JwtUtils.OAUTH_PROP_EXPECTED_AUDIENCE, "openmrs");
+		properties.setProperty(JwtUtils.OAUTH_PROP_EXPECTED_TOKEN_TYPE, "Bearer");
+		return properties;
+	}
+
 }

@@ -57,7 +57,10 @@ public class OAuth2BeanFactory {
 	 * @param props The OAuth 2 properties (client ID, client secret... etc).
 	 * @param oauth2Context Spring Security's client context as driven by @EnableOAuth2Client
 	 */
-	@Bean(name = "oauth2.restTemplate")
+	// The Bahmni distro also exposes an unqualified RestTemplate for FHIR/CDSS. Keeping the
+	// OAuth client out of type-based autowiring prevents a NoUniqueBeanDefinitionException
+	// during the OpenMRS application-context bootstrap. Consumers resolve it explicitly by name.
+	@Bean(name = "oauth2.restTemplate", autowireCandidate = false)
 	public RestTemplate getOAuth2RestTemplate(@Qualifier("oauth2.properties") Properties props,
 	        OAuth2ClientContext oauth2Context) {
 		
@@ -67,6 +70,14 @@ public class OAuth2BeanFactory {
 		resource.setAccessTokenUri(props.getProperty("accessTokenUri"));
 		resource.setUserAuthorizationUri(props.getProperty("userAuthorizationUri"));
 		resource.setScope(Arrays.asList(props.getProperty("scope").trim().split(",")));
+		String redirectUri = props.getProperty("redirectUri");
+		if (redirectUri != null && !redirectUri.trim().isEmpty()) {
+			// Do not infer the callback from the proxied servlet request. Without this, a TLS
+			// terminating reverse proxy can produce an http:// callback that Keycloak correctly
+			// rejects because it is not one of the exact registered redirect URIs.
+			resource.setPreEstablishedRedirectUri(redirectUri.trim());
+			resource.setUseCurrentUri(false);
+		}
 		
 		return new OAuth2RestTemplate(resource, oauth2Context);
 	}

@@ -46,7 +46,7 @@ public class CustomLogoutSuccessHandlerTest {
 		customLogoutSuccessHandler.onLogoutSuccess(request, response, null);
 		
 		//verify
-		PowerMockito.verifyStatic();
+		PowerMockito.verifyStatic(Context.class);
 		Context.logout();
 		
 		verify(redirectStrategy).sendRedirect(request, response,

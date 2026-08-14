@@ -50,10 +50,10 @@ public class OAuth2LoginActivatorTest {
 		activator.willStart();
 		
 		// Verify
-		verifyStatic();
+		verifyStatic(ModuleFactory.class);
 		ModuleFactory.stopModule(ModuleFactory.getModuleById(OAuth2LoginConstants.MODULE_ARTIFACT_ID));
 		
-		verifyStatic();
+		verifyStatic(ModuleFactory.class);
 		ModuleFactory.unloadModule(ModuleFactory.getModuleById(OAuth2LoginConstants.MODULE_ARTIFACT_ID));
 	}
 	
@@ -68,10 +68,10 @@ public class OAuth2LoginActivatorTest {
 		activator.willStart();
 		
 		// Verify
-		verifyStatic(times(0));
+		verifyStatic(ModuleFactory.class, times(0));
 		ModuleFactory.stopModule(ModuleFactory.getModuleById(OAuth2LoginConstants.MODULE_ARTIFACT_ID));
 		
-		verifyStatic(times(0));
+		verifyStatic(ModuleFactory.class, times(0));
 		ModuleFactory.unloadModule(ModuleFactory.getModuleById(OAuth2LoginConstants.MODULE_ARTIFACT_ID));
 	}
 	
@@ -87,13 +87,13 @@ public class OAuth2LoginActivatorTest {
 		activator.willStart();
 		
 		// Verify
-		verifyStatic();
+		verifyStatic(ModuleFactory.class);
 		ModuleFactory.isModuleStarted(OAuth2LoginConstants.MODULE_ARTIFACT_ID);
 		
-		verifyStatic(times(2));
+		verifyStatic(ModuleFactory.class, times(2));
 		ModuleFactory.stopModule(ModuleFactory.getModuleById(OAuth2LoginConstants.MODULE_ARTIFACT_ID));
 		
-		verifyStatic(times(2));
+		verifyStatic(ModuleFactory.class, times(2));
 		ModuleFactory.unloadModule(ModuleFactory.getModuleById(OAuth2LoginConstants.MODULE_ARTIFACT_ID));
 	}
 	

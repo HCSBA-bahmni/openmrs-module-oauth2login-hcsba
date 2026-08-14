@@ -88,17 +88,17 @@ public class OAuth2ServiceAccountFilterTest {
 		Claims testClaims = new DefaultClaims(Collections.singletonMap(propName, username));
 		when(JwtUtils.parseAndVerifyToken(jwtToken, mockProps)).thenReturn(testClaims);
 		when(mockProps.getProperty(UserInfo.PROP_USERNAME)).thenReturn(propName);
-		whenNew(getAccessibleConstructor(UserInfo.class, Properties.class, String.class)).withArguments(mockProps,
-		    JsonUtil.toJson(testClaims)).thenReturn(mockUserInfo);
-		whenNew(getAccessibleConstructor(OAuth2TokenCredentials.class, UserInfo.class, boolean.class)).withArguments(
-		    mockUserInfo, true).thenReturn(mockCredentials);
+		whenNew(getAccessibleConstructor(UserInfo.class, Properties.class, String.class))
+		        .withArguments(mockProps, JsonUtil.toJson(testClaims)).thenReturn(mockUserInfo);
+		whenNew(getAccessibleConstructor(OAuth2TokenCredentials.class, UserInfo.class, boolean.class))
+		        .withArguments(mockUserInfo, true).thenReturn(mockCredentials);
 		
 		filter.doFilter(mockRequest, null, mockFilterChain);
 		//one call is made to check if the property PROP_USERNAME_SERVICE_ACCOUNT is defined.
 		verify(mockProps, times(1)).getProperty(UserInfo.PROP_USERNAME_SERVICE_ACCOUNT, null);
 		//no clone as no PROP_USERNAME_SERVICE_ACCOUNT property is defined
 		verify(mockProps, never()).clone();
-		verifyStatic();
+		verifyStatic(Context.class);
 		Context.authenticate(mockCredentials);
 	}
 	
@@ -126,14 +126,14 @@ public class OAuth2ServiceAccountFilterTest {
 		when(Context.getRegisteredComponent(OAUTH_PROP_BEAN_NAME, Properties.class)).thenReturn(props);
 		Claims testClaims = new DefaultClaims(Collections.singletonMap(propNameThatWillBeUsed, username));
 		when(JwtUtils.parseAndVerifyToken(jwtToken, clonedProperties)).thenReturn(testClaims);
-		whenNew(getAccessibleConstructor(UserInfo.class, Properties.class, String.class)).withArguments(clonedProperties,
-		    JsonUtil.toJson(testClaims)).thenReturn(mockUserInfo);
-		whenNew(getAccessibleConstructor(OAuth2TokenCredentials.class, UserInfo.class, boolean.class)).withArguments(
-		    mockUserInfo, true).thenReturn(mockCredentials);
+		whenNew(getAccessibleConstructor(UserInfo.class, Properties.class, String.class))
+		        .withArguments(clonedProperties, JsonUtil.toJson(testClaims)).thenReturn(mockUserInfo);
+		whenNew(getAccessibleConstructor(OAuth2TokenCredentials.class, UserInfo.class, boolean.class))
+		        .withArguments(mockUserInfo, true).thenReturn(mockCredentials);
 		
 		filter.doFilter(mockRequest, null, mockFilterChain);
 		
-		verifyStatic();
+		verifyStatic(Context.class);
 		Context.authenticate(mockCredentials);
 		Assert.assertEquals("The initial properties object should not be changed for username", propNameThatWontBeUsed,
 		    props.get(UserInfo.PROP_USERNAME));
@@ -151,14 +151,14 @@ public class OAuth2ServiceAccountFilterTest {
 		Claims testClaims = new DefaultClaims(Collections.singletonMap(propName, username));
 		when(JwtUtils.parseAndVerifyToken(jwtToken, mockProps)).thenReturn(testClaims);
 		when(mockProps.getProperty(UserInfo.PROP_USERNAME)).thenReturn(propName);
-		whenNew(getAccessibleConstructor(UserInfo.class, Properties.class, String.class)).withArguments(mockProps,
-		    JsonUtil.toJson(testClaims)).thenReturn(mockUserInfo);
-		whenNew(getAccessibleConstructor(OAuth2TokenCredentials.class, UserInfo.class, boolean.class)).withArguments(
-		    mockUserInfo, true).thenReturn(mockCredentials);
+		whenNew(getAccessibleConstructor(UserInfo.class, Properties.class, String.class))
+		        .withArguments(mockProps, JsonUtil.toJson(testClaims)).thenReturn(mockUserInfo);
+		whenNew(getAccessibleConstructor(OAuth2TokenCredentials.class, UserInfo.class, boolean.class))
+		        .withArguments(mockUserInfo, true).thenReturn(mockCredentials);
 		
 		filter.doFilter(mockRequest, null, mockFilterChain);
 		
-		verifyStatic();
+		verifyStatic(Context.class);
 		Context.authenticate(mockCredentials);
 	}
 	
@@ -194,4 +194,16 @@ public class OAuth2ServiceAccountFilterTest {
 		verify(mockLogger).debug("No oauth token specified via supported header names");
 	}
 	
+	@Test
+	public void doFilter_shouldNotInterpretBasicAuthenticationAsABearerToken() throws Exception {
+		when(mockRequest.getHeader(HEADER_NAME_AUTH)).thenReturn("Basic dXNlcjpwYXNz");
+		when(mockLogger.isDebugEnabled()).thenReturn(true);
+
+		filter.doFilter(mockRequest, null, mockFilterChain);
+
+		verify(mockLogger).debug("No oauth token specified via supported header names");
+		verifyStatic(Context.class, never());
+		Context.authenticate(org.mockito.Mockito.any(OAuth2TokenCredentials.class));
+	}
+
 }

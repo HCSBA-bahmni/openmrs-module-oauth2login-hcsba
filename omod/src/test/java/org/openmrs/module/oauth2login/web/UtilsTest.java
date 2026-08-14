@@ -98,7 +98,7 @@ public class UtilsTest {
 		assertEquals("https", logoutUrlComponents.getScheme());
 		assertEquals("idp.com", logoutUrlComponents.getHost());
 		assertEquals(-1, logoutUrlComponents.getPort());
-		assertNull(logoutUrlComponents.getPath());
+		assertEquals("", logoutUrlComponents.getPath());
 		assertEquals(2, logoutUrlComponents.getQueryParams().size());
 		assertEquals(token, logoutUrlComponents.getQueryParams().getFirst(PARAM_TOKEN));
 		assertEquals("http%3A%2F%2Fopenmrs.org", logoutUrlComponents.getQueryParams().getFirst(PARAM_POST_LOGOUT_URL));

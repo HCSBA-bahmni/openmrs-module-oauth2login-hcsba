@@ -16,6 +16,9 @@ import java.net.URISyntaxException;
 import java.util.Collection;
 import java.util.Properties;
 
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -29,6 +32,7 @@ import org.openmrs.api.context.ContextAuthenticationException;
 import org.openmrs.module.oauth2login.OAuth2LoginConstants;
 import org.openmrs.module.oauth2login.authscheme.OAuth2TokenCredentials;
 import org.openmrs.module.oauth2login.authscheme.UserInfo;
+import org.openmrs.module.oauth2login.web.OidcSessionRegistry;
 import org.openmrs.util.PrivilegeConstants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -40,9 +44,12 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.client.RestOperations;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.view.RedirectView;
 
 @Controller
 public class OAuth2LoginController {
+
+	public static final String BACKCHANNEL_LOGOUT_ENABLED_PROPERTY = "backchannelLogout.enabled";
 	
 	protected final Log log = LogFactory.getLog(getClass());
 	
@@ -62,8 +69,8 @@ public class OAuth2LoginController {
 	@Qualifier("providerService")
 	private ProviderService ps;
 	
-	@Autowired
-	public void setRestTemplate(@Qualifier("oauth2.restTemplate") RestOperations restTemplate) {
+	@Resource(name = "oauth2.restTemplate")
+	public void setRestTemplate(RestOperations restTemplate) {
 		this.restTemplate = restTemplate;
 	}
 	
@@ -78,7 +85,7 @@ public class OAuth2LoginController {
 	}
 	
 	@RequestMapping(value = "/oauth2login", method = GET)
-	public ModelAndView login() {
+	public ModelAndView login(HttpServletRequest request) {
 		
 		authenticateWithSpringSecurity();
 		
@@ -98,6 +105,9 @@ public class OAuth2LoginController {
 				final String idToken = ((OAuth2RestOperations) restTemplate).getAccessToken().getAdditionalInformation()
 				        .get("id_token").toString();
 				user.setUserProperty(OAuth2LoginConstants.USER_PROP_ID_TOKEN, idToken);
+				if (Boolean.parseBoolean(oauth2Props.getProperty(BACKCHANNEL_LOGOUT_ENABLED_PROPERTY, "false"))) {
+					OidcSessionRegistry.register(idToken, request.getSession(true), oauth2Props);
+				}
 				if ("true".equalsIgnoreCase(userInfo.getString(UserInfo.PROP_PROVIDER, "true"))) {
 					activateProviderAccount(Context.getAuthenticatedUser());
 				} else {
@@ -113,7 +123,14 @@ public class OAuth2LoginController {
 			log.info("The user '" + userInfo + "' was successfully authenticated with the identity provider.");
 		}
 		
-		return new ModelAndView("redirect:" + getRedirectUri());
+		// The OAuth callback is served below the OpenMRS context path (/openmrs), while
+		// Bahmni is a sibling application at /bahmni. Spring's "redirect:" prefix treats
+		// a leading slash as context-relative and incorrectly produces
+		// /openmrs/bahmni/login. Keep root-relative and absolute targets server-relative.
+		RedirectView redirectView = new RedirectView();
+		redirectView.setUrl(getRedirectUri());
+		redirectView.setContextRelative(false);
+		return new ModelAndView(redirectView);
 	}
 	
 	private void activateProviderAccount(User user) {

@@ -33,6 +33,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 import org.springframework.security.oauth2.client.OAuth2RestOperations;
 import org.springframework.security.oauth2.common.OAuth2AccessToken;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.view.RedirectView;
 
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ Context.class })
@@ -81,9 +85,32 @@ public class OAuth2LoginControllerTest {
 		Whitebox.setInternalState(controller, "userService", mockUserService);
 		Mockito.when(Context.getAdministrationService()).thenReturn(mockAdminService);
 		
-		controller.login();
+		controller.login(new MockHttpServletRequest());
 		
 		Assert.assertEquals(idToken, user.getUserProperty(OAuth2LoginConstants.USER_PROP_ID_TOKEN));
+	}
+
+	@Test
+	public void login_shouldRedirectOutsideTheOpenmrsContextForRootRelativeBahmniUri() throws Exception {
+		final String userInfoUri = "http://test/userinfo";
+		PowerMockito.mockStatic(Context.class);
+		Mockito.when(Context.isAuthenticated()).thenReturn(false);
+		Mockito.when(Context.getAdministrationService()).thenReturn(mockAdminService);
+		Mockito.when(mockAdminService.getGlobalProperty("oauth2login.redirectUriAfterLogin"))
+		        .thenReturn("/bahmni/login");
+		controller = new OAuth2LoginController();
+		Whitebox.setInternalState(controller, "oauth2Props", new Properties());
+		Whitebox.setInternalState(controller, "userInfoUri", userInfoUri);
+		Whitebox.setInternalState(controller, "restTemplate", mockTemplate);
+
+		ModelAndView modelAndView = controller.login(new MockHttpServletRequest());
+		Assert.assertTrue(modelAndView.getView() instanceof RedirectView);
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setContextPath("/openmrs");
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		modelAndView.getView().render(modelAndView.getModel(), request, response);
+
+		Assert.assertEquals("/bahmni/login", response.getRedirectedUrl());
 	}
 	
 }
